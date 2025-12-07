@@ -13,7 +13,7 @@ except ImportError:
     CHROMADB_AVAILABLE = False
     logger.warning("ChromaDB not available. Context retrieval will be disabled.")
 
-from .code_parser import CodeParser
+from utils.code_parser import CodeParser
 
 
 class ContextManager:

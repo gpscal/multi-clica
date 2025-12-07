@@ -4,10 +4,10 @@ import asyncio
 from typing import Optional
 from loguru import logger
 
-from ..agents.architect import ArchitectAgent
-from ..agents.worker import WorkerAgent, WorkerType
-from ..utils.ollama_client import OllamaClient
-from .task_manager import TaskManager, Task, TaskType, TaskStatus
+from agents.architect import ArchitectAgent
+from agents.worker import WorkerAgent, WorkerType
+from utils.ollama_client import OllamaClient
+from orchestration.task_manager import TaskManager, Task, TaskType, TaskStatus
 
 
 class WorkerPool:
