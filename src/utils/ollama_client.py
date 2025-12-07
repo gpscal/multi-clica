@@ -68,7 +68,25 @@ class OllamaClient:
         """List available models."""
         try:
             response = self._sync_client.list()
-            return [m.get("name", "") for m in response.get("models", [])]
+            # Handle both dict response and object response
+            if hasattr(response, 'models'):
+                models = response.models
+            elif isinstance(response, dict):
+                models = response.get("models", [])
+            else:
+                models = []
+            
+            # Extract model names - handle both dict and object
+            model_names = []
+            for m in models:
+                if hasattr(m, 'model'):
+                    model_names.append(m.model)
+                elif isinstance(m, dict):
+                    model_names.append(m.get("name", m.get("model", "")))
+                else:
+                    model_names.append(str(m))
+            
+            return model_names
         except Exception as e:
             logger.error(f"Failed to list models: {e}")
             return []

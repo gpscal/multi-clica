@@ -68,20 +68,33 @@ async def check_ollama_status(client: OllamaClient) -> bool:
     
     # Check for required models
     models = client.list_models()
-    required = ["llama3.1", "qwen2.5-coder", "deepseek-coder", "codellama"]
+    
+    # Required model patterns (partial match)
+    required = {
+        "llama3.1": "llama3.1",
+        "qwen2.5-coder": "qwen2.5-coder", 
+        "deepseek-coder": "deepseek-coder",
+        "codellama": "codellama"
+    }
     
     table = Table(title="Available Models")
     table.add_column("Model", style="cyan")
     table.add_column("Status", style="green")
     
     all_available = True
-    for req in required:
-        found = any(req in m for m in models)
-        status = "✓ Ready" if found else "❌ Missing"
-        if not found:
+    for display_name, pattern in required.items():
+        # Check if any installed model contains the pattern
+        found_model = None
+        for m in models:
+            if pattern in m.lower():
+                found_model = m
+                break
+        
+        if found_model:
+            table.add_row(display_name, f"✓ Ready ({found_model})")
+        else:
             all_available = False
-            status = "[red]❌ Missing (run setup.sh)[/red]"
-        table.add_row(req, status)
+            table.add_row(display_name, "[red]❌ Missing (run setup.sh)[/red]")
     
     console.print(table)
     return all_available
