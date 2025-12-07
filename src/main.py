@@ -163,6 +163,28 @@ async def run_interactive_mode(coordinator: Coordinator, context_manager: Contex
                             Syntax(item.get("code", ""), "python", theme="monokai"),
                             title=f"Task: {item.get('description', 'Unknown')[:50]}"
                         ))
+                
+                # Save to file
+                output_dir = Path("generated")
+                output_dir.mkdir(exist_ok=True)
+                
+                # Generate filename from first few words of request
+                safe_name = "".join(c if c.isalnum() or c in "-_ " else "" for c in request[:40]).strip().replace(" ", "_")
+                output_file = output_dir / f"{safe_name}.txt"
+                
+                # Save the output
+                with open(output_file, "w") as f:
+                    f.write(f"# Request: {request}\n")
+                    f.write(f"# Strategy: {result.get('strategy', 'N/A')}\n\n")
+                    if isinstance(output, dict) and "integration" in output:
+                        f.write(output["integration"])
+                    elif isinstance(output, list):
+                        for item in output:
+                            f.write(f"\n# Task: {item.get('description', '')}\n")
+                            f.write(item.get("code", ""))
+                            f.write("\n")
+                
+                console.print(f"\n[green]💾 Saved to: {output_file}[/green]")
             else:
                 console.print(f"[red]Error: {result.get('error')}[/red]")
                 
@@ -278,4 +300,7 @@ async def main():
 
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    try:
+        asyncio.run(main())
+    except KeyboardInterrupt:
+        console.print("\n[yellow]Goodbye![/yellow]")
