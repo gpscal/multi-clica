@@ -199,6 +199,10 @@ async def run_batch_mode(coordinator: Coordinator, context_manager: ContextManag
     """Run in batch mode for automated execution."""
     console.print("\n[bold green]Batch Mode[/bold green]")
     
+    # Default output directory if not specified
+    if not output_dir:
+        output_dir = "generated"
+    
     # Index codebase if provided
     if codebase:
         console.print(f"[yellow]Indexing codebase: {codebase}[/yellow]")
@@ -218,26 +222,38 @@ async def run_batch_mode(coordinator: Coordinator, context_manager: ContextManag
         console.print(f"\n[green]✓ Project completed![/green]")
         console.print(f"  Tasks: {summary.get('completed', 0)} completed, {summary.get('failed', 0)} failed")
         
-        # Save output if directory specified
-        if output_dir:
-            output_path = Path(output_dir)
-            output_path.mkdir(parents=True, exist_ok=True)
-            
-            output = result.get("output", {})
-            if isinstance(output, dict) and "results" in output:
-                for item in output["results"]:
-                    file_path = item.get("file_path", f"task_{item.get('task_id', 'unknown')}.py")
-                    (output_path / file_path).parent.mkdir(parents=True, exist_ok=True)
-                    (output_path / file_path).write_text(item.get("code", ""))
-                console.print(f"  Output saved to: {output_dir}")
-            
-            if "integration" in output:
-                (output_path / "integrated_output.txt").write_text(output["integration"])
+        # Save output
+        output_path = Path(output_dir)
+        output_path.mkdir(parents=True, exist_ok=True)
+        
+        output = result.get("output", {})
+        
+        # Handle both list and dict output formats
+        if isinstance(output, list):
+            results_list = output
+        elif isinstance(output, dict) and "results" in output:
+            results_list = output["results"]
         else:
-            # Print to console
-            output = result.get("output", {})
-            if isinstance(output, dict) and "integration" in output:
-                console.print(Panel(output["integration"], title="Output"))
+            results_list = []
+        
+        # Save individual task results
+        for item in results_list:
+            file_path = item.get("file_path") or f"task_{item.get('task_id', 'unknown')}.txt"
+            # Strip leading slashes and clean up the path
+            file_path = file_path.lstrip("/").lstrip("\\")
+            if not file_path:
+                file_path = f"task_{item.get('task_id', 'unknown')}.txt"
+            
+            full_path = output_path / file_path
+            full_path.parent.mkdir(parents=True, exist_ok=True)
+            full_path.write_text(item.get("code", ""))
+            console.print(f"  📄 Saved: {full_path}")
+        
+        # Save integrated output if available
+        if isinstance(output, dict) and "integration" in output:
+            integrated_file = output_path / "integrated_output.txt"
+            integrated_file.write_text(output["integration"])
+            console.print(f"  📄 Saved: {integrated_file}")
     else:
         console.print(f"[red]✗ Project failed: {result.get('error')}[/red]")
         sys.exit(1)
