@@ -1,0 +1,265 @@
+#!/usr/bin/env python3
+"""Multi-Agent Coder - Main CLI entry point."""
+
+import asyncio
+import argparse
+import os
+import sys
+from pathlib import Path
+
+from dotenv import load_dotenv
+from loguru import logger
+from rich.console import Console
+from rich.panel import Panel
+from rich.progress import Progress, SpinnerColumn, TextColumn
+from rich.table import Table
+from rich.syntax import Syntax
+
+from utils.ollama_client import OllamaClient
+from utils.context_manager import ContextManager
+from orchestration.coordinator import Coordinator
+
+
+# Load environment variables
+load_dotenv()
+
+# Configure logging
+logger.remove()
+logger.add(
+    sys.stderr,
+    format="<green>{time:HH:mm:ss}</green> | <level>{level: <8}</level> | <cyan>{message}</cyan>",
+    level=os.getenv("LOG_LEVEL", "INFO")
+)
+logger.add(
+    "logs/multi-agent-coder.log",
+    rotation="10 MB",
+    retention="7 days",
+    level="DEBUG"
+)
+
+console = Console()
+
+
+def print_banner():
+    """Print the application banner."""
+    banner = """
+╔══════════════════════════════════════════════════════════════╗
+║          🤖 Multi-Agent Coder                                ║
+║                                                              ║
+║   Local multi-agent system for coding tasks                  ║
+║   Powered by Ollama + Llama 3.1, Qwen, DeepSeek, CodeLlama   ║
+╚══════════════════════════════════════════════════════════════╝
+    """
+    console.print(banner, style="bold blue")
+
+
+async def check_ollama_status(client: OllamaClient) -> bool:
+    """Check if Ollama is running and models are available."""
+    console.print("\n[yellow]Checking Ollama status...[/yellow]")
+    
+    if not await client.health_check():
+        console.print("[red]❌ Ollama is not running. Please start it with: ollama serve[/red]")
+        return False
+    
+    console.print("[green]✓ Ollama is running[/green]")
+    
+    # Check for required models
+    models = client.list_models()
+    required = ["llama3.1", "qwen2.5-coder", "deepseek-coder", "codellama"]
+    
+    table = Table(title="Available Models")
+    table.add_column("Model", style="cyan")
+    table.add_column("Status", style="green")
+    
+    all_available = True
+    for req in required:
+        found = any(req in m for m in models)
+        status = "✓ Ready" if found else "❌ Missing"
+        if not found:
+            all_available = False
+            status = "[red]❌ Missing (run setup.sh)[/red]"
+        table.add_row(req, status)
+    
+    console.print(table)
+    return all_available
+
+
+async def run_interactive_mode(coordinator: Coordinator, context_manager: ContextManager):
+    """Run in interactive mode for step-by-step execution."""
+    console.print("\n[bold green]Interactive Mode[/bold green]")
+    console.print("Type your coding request, or 'quit' to exit.\n")
+    
+    while True:
+        try:
+            request = console.input("[bold cyan]You:[/bold cyan] ")
+            
+            if request.lower() in ['quit', 'exit', 'q']:
+                console.print("[yellow]Goodbye![/yellow]")
+                break
+            
+            if not request.strip():
+                continue
+            
+            # Check for special commands
+            if request.startswith("/index "):
+                path = request[7:].strip()
+                with Progress(SpinnerColumn(), TextColumn("[progress.description]{task.description}")) as progress:
+                    progress.add_task("Indexing codebase...", total=None)
+                    count = context_manager.index_codebase(path)
+                console.print(f"[green]Indexed {count} code chunks[/green]")
+                continue
+            
+            if request.startswith("/task "):
+                # Single task execution
+                task_desc = request[6:].strip()
+                with Progress(SpinnerColumn(), TextColumn("[progress.description]{task.description}")) as progress:
+                    progress.add_task("Executing task...", total=None)
+                    result = await coordinator.execute_single_task(task_desc)
+                
+                if result.get("success"):
+                    console.print(Panel(
+                        Syntax(result.get("code", ""), "python", theme="monokai"),
+                        title="Generated Code"
+                    ))
+                else:
+                    console.print(f"[red]Error: {result.get('error')}[/red]")
+                continue
+            
+            # Full project execution
+            with Progress(SpinnerColumn(), TextColumn("[progress.description]{task.description}")) as progress:
+                task = progress.add_task("Processing project...", total=None)
+                result = await coordinator.run_project(request)
+            
+            if result.get("success"):
+                console.print(f"\n[bold green]Strategy:[/bold green] {result.get('strategy', 'N/A')}")
+                
+                # Show task summary
+                summary = result.get("task_summary", {})
+                console.print(f"[cyan]Tasks: {summary.get('completed', 0)} completed, {summary.get('failed', 0)} failed[/cyan]")
+                
+                # Show output
+                output = result.get("output", {})
+                if isinstance(output, dict) and "integration" in output:
+                    console.print(Panel(output["integration"], title="Integrated Output"))
+                elif isinstance(output, list):
+                    for item in output:
+                        console.print(Panel(
+                            Syntax(item.get("code", ""), "python", theme="monokai"),
+                            title=f"Task: {item.get('description', 'Unknown')[:50]}"
+                        ))
+            else:
+                console.print(f"[red]Error: {result.get('error')}[/red]")
+                
+        except KeyboardInterrupt:
+            console.print("\n[yellow]Interrupted. Type 'quit' to exit.[/yellow]")
+        except Exception as e:
+            console.print(f"[red]Error: {e}[/red]")
+            logger.exception("Error in interactive mode")
+
+
+async def run_batch_mode(coordinator: Coordinator, context_manager: ContextManager, project: str, codebase: str = None, output_dir: str = None):
+    """Run in batch mode for automated execution."""
+    console.print("\n[bold green]Batch Mode[/bold green]")
+    
+    # Index codebase if provided
+    if codebase:
+        console.print(f"[yellow]Indexing codebase: {codebase}[/yellow]")
+        context_manager.index_codebase(codebase)
+        context = context_manager.retrieve_context(project, top_k=10)
+        context_str = "\n".join([c["content"] for c in context])
+    else:
+        context_str = ""
+    
+    # Run project
+    with Progress(SpinnerColumn(), TextColumn("[progress.description]{task.description}")) as progress:
+        task = progress.add_task("Executing project...", total=None)
+        result = await coordinator.run_project(project, context_str)
+    
+    if result.get("success"):
+        summary = result.get("task_summary", {})
+        console.print(f"\n[green]✓ Project completed![/green]")
+        console.print(f"  Tasks: {summary.get('completed', 0)} completed, {summary.get('failed', 0)} failed")
+        
+        # Save output if directory specified
+        if output_dir:
+            output_path = Path(output_dir)
+            output_path.mkdir(parents=True, exist_ok=True)
+            
+            output = result.get("output", {})
+            if isinstance(output, dict) and "results" in output:
+                for item in output["results"]:
+                    file_path = item.get("file_path", f"task_{item.get('task_id', 'unknown')}.py")
+                    (output_path / file_path).parent.mkdir(parents=True, exist_ok=True)
+                    (output_path / file_path).write_text(item.get("code", ""))
+                console.print(f"  Output saved to: {output_dir}")
+            
+            if "integration" in output:
+                (output_path / "integrated_output.txt").write_text(output["integration"])
+        else:
+            # Print to console
+            output = result.get("output", {})
+            if isinstance(output, dict) and "integration" in output:
+                console.print(Panel(output["integration"], title="Output"))
+    else:
+        console.print(f"[red]✗ Project failed: {result.get('error')}[/red]")
+        sys.exit(1)
+
+
+async def main():
+    """Main entry point."""
+    parser = argparse.ArgumentParser(
+        description="Multi-Agent Coder - Local multi-agent system for coding tasks"
+    )
+    parser.add_argument(
+        "--mode", "-m",
+        choices=["interactive", "batch"],
+        default="interactive",
+        help="Execution mode (default: interactive)"
+    )
+    parser.add_argument(
+        "--project", "-p",
+        help="Project description (required for batch mode)"
+    )
+    parser.add_argument(
+        "--codebase", "-c",
+        help="Path to existing codebase for context"
+    )
+    parser.add_argument(
+        "--output", "-o",
+        help="Output directory for generated code"
+    )
+    parser.add_argument(
+        "--skip-check",
+        action="store_true",
+        help="Skip Ollama status check"
+    )
+    
+    args = parser.parse_args()
+    
+    print_banner()
+    
+    # Initialize components
+    ollama_client = OllamaClient()
+    
+    # Check Ollama status
+    if not args.skip_check:
+        if not await check_ollama_status(ollama_client):
+            console.print("\n[red]Please run setup.sh to install required models[/red]")
+            sys.exit(1)
+    
+    # Initialize coordinator and context manager
+    coordinator = Coordinator(ollama_client)
+    context_manager = ContextManager()
+    
+    # Run appropriate mode
+    if args.mode == "batch":
+        if not args.project:
+            console.print("[red]Error: --project is required for batch mode[/red]")
+            sys.exit(1)
+        await run_batch_mode(coordinator, context_manager, args.project, args.codebase, args.output)
+    else:
+        await run_interactive_mode(coordinator, context_manager)
+
+
+if __name__ == "__main__":
+    asyncio.run(main())

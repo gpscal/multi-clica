@@ -1,0 +1,33 @@
+# System Configuration
+
+# Ollama settings
+ollama:
+  host: http://localhost:11434
+  timeout: 120
+
+# Task management
+tasks:
+  max_queue_size: 100
+  default_priority: 1
+  retry_on_failure: true
+  max_retries: 3
+
+# Logging
+logging:
+  level: INFO
+  format: "{time:YYYY-MM-DD HH:mm:ss} | {level} | {name}:{function}:{line} | {message}"
+  rotation: "10 MB"
+  retention: "7 days"
+  
+# Context/RAG settings
+context:
+  vector_store_path: data/vector_store
+  chunk_size: 300
+  chunk_overlap: 30
+  top_k_results: 5
+
+# Output settings
+output:
+  default_directory: ./generated
+  include_comments: true
+  format_code: true

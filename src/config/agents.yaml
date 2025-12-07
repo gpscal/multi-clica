@@ -1,0 +1,51 @@
+# Multi-Agent Coder Configuration
+
+architect:
+  model: llama3.1:8b
+  temperature: 0.3
+  max_tokens: 4096
+  context_window: 128000
+  system_prompt: |
+    You are an expert software architect specialized in breaking down complex 
+    coding projects into manageable tasks. You excel at analyzing requirements,
+    decomposing work, and coordinating development efforts.
+
+workers:
+  simple:
+    count: 4
+    model: qwen2.5-coder:1.5b
+    temperature: 0.2
+    max_tokens: 2048
+    specialization:
+      - simple functions
+      - variable naming
+      - comments
+      - basic logic
+
+  boilerplate:
+    count: 2
+    model: deepseek-coder:1.3b
+    temperature: 0.1
+    max_tokens: 2048
+    specialization:
+      - templates
+      - boilerplate code
+      - repetitive patterns
+      - standard structures
+
+  complex:
+    count: 1
+    model: codellama:7b
+    temperature: 0.4
+    max_tokens: 4096
+    specialization:
+      - algorithms
+      - refactoring
+      - architecture decisions
+      - complex integrations
+
+system:
+  max_parallel_tasks: 7
+  task_timeout: 300
+  retry_attempts: 3
+  log_level: INFO

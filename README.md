@@ -1,49 +1,196 @@
-# Clica
+# Multi-Agent Coder
 
-A CLI-only autonomous coding agent powered by Claude Sonnet and other AI models. Clica can create and edit files, run terminal commands, use the browser, and extend its capabilities through the Model Context Protocol (MCP).
+A lightweight, local multi-agent coding system using Ollama. Uses Llama 3.1 8B as the architect to orchestrate smaller specialized worker agents for complex coding tasks through task decomposition and parallel execution.
+
+## Architecture
+
+```
+Architect: Llama 3.1 8B (1 instance)
+  ├── Task planning & decomposition
+  ├── Work coordination
+  └── Result integration
+
+Workers:
+  ├── 4x Qwen2.5-Coder 1.5B (simple tasks)
+  ├── 2x DeepSeek Coder 1.3B (boilerplate)
+  └── 1x CodeLlama 7B (complex tasks)
+```
 
 ## Features
 
-- **Autonomous Coding**: AI-powered code generation, editing, and refactoring
-- **File Operations**: Create, read, update, and delete files and directories
-- **Command Execution**: Run shell commands and scripts with permission-based approval
-- **Browser Automation**: Interact with web pages and applications
-- **Multi-Model Support**: Works with Anthropic Claude, OpenAI GPT, Google Gemini, AWS Bedrock, and more
-- **MCP Integration**: Extensible through Model Context Protocol servers
-- **Project Understanding**: Analyzes codebases to provide context-aware assistance
-
-## Quick Start
-
-### Installation
-
-```bash
-npm install -g clica
-```
-
-### Usage
-
-```bash
-clica
-```
-
-This will start the Clica CLI interface where you can interact with the autonomous coding agent.
+- **Local LLM Execution**: All models run locally via Ollama - no API keys needed
+- **Task Decomposition**: Architect breaks complex projects into manageable tasks
+- **Parallel Execution**: Multiple workers process tasks simultaneously
+- **Codebase Context**: ChromaDB-powered RAG for existing code understanding
+- **Interactive & Batch Modes**: CLI for both interactive sessions and automated pipelines
 
 ## Requirements
 
-- Node.js 18.0.0 or higher
-- Supported platforms: macOS, Linux (Windows support coming soon)
-- Supported architectures: x64, arm64
+- **Python**: 3.10+
+- **Ollama**: Latest version
+- **VRAM**: 16GB minimum (24GB recommended)
+- **RAM**: 32GB minimum
+- **Disk**: 50GB free space
+
+## Quick Start
+
+### 1. Install Ollama
+
+```bash
+curl -fsSL https://ollama.com/install.sh | sh
+```
+
+### 2. Setup Multi-Agent Coder
+
+```bash
+# Clone and setup
+cd multi-clica
+chmod +x setup.sh
+./setup.sh
+```
+
+This will:
+- Pull required models (Llama 3.1, Qwen2.5-Coder, DeepSeek-Coder, CodeLlama)
+- Create Python virtual environment
+- Install dependencies
+
+### 3. Run
+
+```bash
+# Activate virtual environment
+source venv/bin/activate
+
+# Interactive mode
+python src/main.py
+
+# Batch mode
+python src/main.py --mode batch --project "Build a REST API with authentication"
+
+# With existing codebase context
+python src/main.py --mode batch --project "Add unit tests" --codebase ./myproject --output ./generated
+```
+
+## Usage
+
+### Interactive Mode
+
+```bash
+python src/main.py
+```
+
+Commands:
+- Type your project description to decompose and execute
+- `/task <description>` - Execute a single task
+- `/index <path>` - Index a codebase for context
+- `quit` - Exit
+
+### Batch Mode
+
+```bash
+# Simple project
+python src/main.py -m batch -p "Create a CLI calculator in Python"
+
+# With codebase context
+python src/main.py -m batch -p "Refactor the auth module" -c ./src -o ./output
+
+# Skip Ollama check
+python src/main.py -m batch -p "Generate tests" --skip-check
+```
+
+## Project Structure
+
+```
+multi-clica/
+├── src/
+│   ├── agents/           # Agent implementations
+│   │   ├── base_agent.py    # Base class with common functionality
+│   │   ├── architect.py     # Task decomposition & coordination
+│   │   └── worker.py        # Task execution workers
+│   ├── orchestration/    # Task management
+│   │   ├── coordinator.py   # Main orchestration logic
+│   │   ├── task_manager.py  # Task lifecycle management
+│   │   └── task_queue.py    # Priority queue
+│   ├── utils/            # Utilities
+│   │   ├── ollama_client.py # Ollama API wrapper
+│   │   ├── code_parser.py   # Code analysis
+│   │   └── context_manager.py # ChromaDB RAG
+│   ├── config/           # Configuration files
+│   └── main.py           # CLI entry point
+├── tests/                # Test files
+├── logs/                 # Application logs
+├── data/
+│   └── vector_store/     # ChromaDB storage
+├── requirements.txt
+├── setup.sh
+└── README.md
+```
 
 ## Configuration
 
-Clica can be configured through:
-- Environment variables
-- Configuration files
-- Command-line arguments
+### Environment Variables (.env)
 
-See [DEPLOYMENT_GUIDE.md](./DEPLOYMENT_GUIDE.md) for detailed setup and deployment instructions.
+```bash
+OLLAMA_HOST=http://localhost:11434
+ARCHITECT_MODEL=llama3.1:8b
+WORKER_SIMPLE_MODEL=qwen2.5-coder:1.5b
+WORKER_BOILERPLATE_MODEL=deepseek-coder:1.3b
+WORKER_COMPLEX_MODEL=codellama:7b
+LOG_LEVEL=INFO
+MAX_WORKERS=7
+TASK_TIMEOUT=300
+```
 
+### Agent Configuration (src/config/agents.yaml)
+
+Customize worker counts, temperatures, and specializations.
+
+## How It Works
+
+1. **Project Input**: You describe what you want to build
+2. **Decomposition**: Architect analyzes and breaks it into tasks
+3. **Classification**: Tasks are classified as SIMPLE, BOILERPLATE, or COMPLEX
+4. **Dispatch**: Tasks are assigned to appropriate workers
+5. **Execution**: Workers process tasks in parallel
+6. **Integration**: Architect combines results into cohesive output
+
+## Task Types
+
+| Type | Model | Use Case |
+|------|-------|----------|
+| SIMPLE | Qwen2.5-Coder 1.5B | Simple functions, comments, basic logic |
+| BOILERPLATE | DeepSeek Coder 1.3B | Templates, repetitive patterns |
+| COMPLEX | CodeLlama 7B | Algorithms, refactoring, architecture |
+
+## Examples
+
+### Generate a REST API
+
+```bash
+python src/main.py -m batch -p "Create a Flask REST API with:
+- User registration and login endpoints
+- JWT authentication
+- SQLite database
+- Input validation"
+```
+
+### Refactor Existing Code
+
+```bash
+python src/main.py -m batch \
+  -p "Refactor the authentication module to use async/await" \
+  -c ./myproject \
+  -o ./refactored
+```
+
+### Add Tests
+
+```bash
+python src/main.py -m batch \
+  -p "Generate pytest unit tests for all functions" \
+  -c ./src \
+  -o ./tests
+```
 
 ## License
 
-Apache-2.0 - see [LICENSE](./LICENSE) for details.
+Apache-2.0
