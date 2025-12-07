@@ -4,16 +4,22 @@ A lightweight, local multi-agent coding system using Ollama. Uses Llama 3.1 8B a
 
 ## Architecture
 
+### GPU Mode (Default)
 ```
-Architect: Llama 3.1 8B (1 instance)
-  ├── Task planning & decomposition
-  ├── Work coordination
-  └── Result integration
-
+Architect: Llama 3.1 8B
 Workers:
   ├── 4x Qwen2.5-Coder 1.5B (simple tasks)
-  ├── 2x DeepSeek Coder 1.3B (boilerplate)
+  ├── 2x DeepSeek-Coder 1.3B (boilerplate)
   └── 1x CodeLlama 7B (complex tasks)
+```
+
+### CPU/Lightweight Mode
+```
+Architect: Phi-3.5 Mini 3.8B
+Workers:
+  ├── 4x Qwen2.5 1.5B (simple tasks)
+  ├── 2x Qwen2.5 1.5B (boilerplate)
+  └── 1x Phi-3.5 Mini 3.8B (complex tasks)
 ```
 
 ## Features
@@ -28,9 +34,16 @@ Workers:
 
 - **Python**: 3.10+
 - **Ollama**: Latest version
+
+### GPU Mode (Default)
 - **VRAM**: 16GB minimum (24GB recommended)
 - **RAM**: 32GB minimum
 - **Disk**: 50GB free space
+
+### CPU/Lightweight Mode
+- **RAM**: 16GB minimum
+- **Disk**: 20GB free space
+- No GPU required!
 
 ## Quick Start
 
@@ -43,16 +56,21 @@ curl -fsSL https://ollama.com/install.sh | sh
 ### 2. Setup Multi-Agent Coder
 
 ```bash
-# Clone and setup
 cd multi-clica
 chmod +x setup.sh
+
+# For GPU systems (16GB+ VRAM)
 ./setup.sh
+
+# For CPU or low-VRAM systems
+./setup.sh --cpu
 ```
 
-This will:
-- Pull required models (Llama 3.1, Qwen2.5-Coder, DeepSeek-Coder, CodeLlama)
-- Create Python virtual environment
-- Install dependencies
+**GPU Mode** pulls:
+- Llama 3.1 8B, CodeLlama 7B, Qwen2.5-Coder 1.5B, DeepSeek-Coder 1.3B
+
+**CPU Mode** pulls:
+- Phi-3.5 Mini 3.8B, Qwen2.5 1.5B (lighter, faster on CPU)
 
 ### 3. Run
 

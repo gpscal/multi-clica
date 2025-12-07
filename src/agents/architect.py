@@ -1,6 +1,7 @@
 """Architect agent responsible for task decomposition and coordination."""
 
 import json
+import os
 from typing import Any, Optional
 from loguru import logger
 from .base_agent import BaseAgent
@@ -69,7 +70,10 @@ Respond with JSON:
 class ArchitectAgent(BaseAgent):
     """Architect agent for project planning and task decomposition."""
     
-    def __init__(self, ollama_client: Any, model: str = "llama3.1:8b"):
+    def __init__(self, ollama_client: Any, model: str = None):
+        # Use environment variable or default
+        if model is None:
+            model = os.getenv("ARCHITECT_MODEL", "llama3.1:8b")
         super().__init__(
             name="Architect",
             model=model,

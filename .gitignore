@@ -14,7 +14,7 @@ dist/
 build/
 eggs/
 *.egg
-
+tests/
 # IDE
 .idea/
 .vscode/

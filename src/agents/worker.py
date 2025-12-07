@@ -1,5 +1,6 @@
 """Worker agents for executing coding tasks."""
 
+import os
 from enum import Enum
 from typing import Any
 from loguru import logger
@@ -54,13 +55,13 @@ class WorkerAgent(BaseAgent):
         ollama_client: Any,
         model: str = None
     ):
-        # Set default models based on worker type
+        # Set default models based on worker type (check env vars first)
         if model is None:
             model = {
-                WorkerType.SIMPLE: "qwen2.5-coder:1.5b",
-                WorkerType.BOILERPLATE: "deepseek-coder:1.3b",
-                WorkerType.COMPLEX: "codellama:7b"
-            }.get(worker_type, "qwen2.5-coder:1.5b")
+                WorkerType.SIMPLE: os.getenv("WORKER_SIMPLE_MODEL", "qwen2.5-coder:1.5b"),
+                WorkerType.BOILERPLATE: os.getenv("WORKER_BOILERPLATE_MODEL", "deepseek-coder:1.3b"),
+                WorkerType.COMPLEX: os.getenv("WORKER_COMPLEX_MODEL", "codellama:7b")
+            }.get(worker_type, os.getenv("WORKER_SIMPLE_MODEL", "qwen2.5-coder:1.5b"))
         
         # Set system prompts based on worker type
         system_prompt = {

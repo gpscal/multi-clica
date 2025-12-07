@@ -66,37 +66,53 @@ async def check_ollama_status(client: OllamaClient) -> bool:
     
     console.print("[green]✓ Ollama is running[/green]")
     
-    # Check for required models
+    # Check for required models based on environment configuration
     models = client.list_models()
     
-    # Required model patterns (partial match)
+    # Get configured models from environment
     required = {
-        "llama3.1": "llama3.1",
-        "qwen2.5-coder": "qwen2.5-coder", 
-        "deepseek-coder": "deepseek-coder",
-        "codellama": "codellama"
+        "Architect": os.getenv("ARCHITECT_MODEL", "llama3.1:8b"),
+        "Simple Worker": os.getenv("WORKER_SIMPLE_MODEL", "qwen2.5-coder:1.5b"),
+        "Boilerplate Worker": os.getenv("WORKER_BOILERPLATE_MODEL", "deepseek-coder:1.3b"),
+        "Complex Worker": os.getenv("WORKER_COMPLEX_MODEL", "codellama:7b")
     }
     
-    table = Table(title="Available Models")
-    table.add_column("Model", style="cyan")
+    table = Table(title="Required Models")
+    table.add_column("Role", style="cyan")
+    table.add_column("Model", style="blue")
     table.add_column("Status", style="green")
     
     all_available = True
-    for display_name, pattern in required.items():
-        # Check if any installed model contains the pattern
+    checked_models = set()  # Avoid checking duplicates
+    
+    for role, model_name in required.items():
+        if model_name in checked_models:
+            continue
+        checked_models.add(model_name)
+        
+        # Extract base model name for matching (e.g., "phi3.5" from "phi3.5:3.8b")
+        base_name = model_name.split(":")[0]
+        
+        # Check if any installed model matches
         found_model = None
         for m in models:
-            if pattern in m.lower():
+            if base_name in m.lower() or model_name.lower() in m.lower():
                 found_model = m
                 break
         
         if found_model:
-            table.add_row(display_name, f"✓ Ready ({found_model})")
+            table.add_row(role, model_name, f"✓ Ready")
         else:
             all_available = False
-            table.add_row(display_name, "[red]❌ Missing (run setup.sh)[/red]")
+            table.add_row(role, model_name, "[red]❌ Missing[/red]")
     
     console.print(table)
+    
+    if not all_available:
+        console.print("\n[yellow]Run setup.sh to install missing models:[/yellow]")
+        console.print("  ./setup.sh          # For GPU (16GB+ VRAM)")
+        console.print("  ./setup.sh --cpu    # For CPU/lightweight")
+    
     return all_available
 
 
